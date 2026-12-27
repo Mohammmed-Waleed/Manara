@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Demand forecasting and break-even</title>
+<meta name="claude:search" content="A business planning tool for MBA students. Paste monthly sales to forecast the next six months with moving average, linear trend or seasonal trend models, compare their accuracy with MAPE, and run a break-even analysis from fixed cost, price and variable cost. Charts update live.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<header><div class="w">
+  <a class="back" href="../index.html#work">← Mohammed Waleed · projects</a><br>
+  <span class="kind">MBA · operations and finance · live demo</span>
+  <h1>Demand forecasting and break-even</h1>
+  <p>Forecast the next six months of demand with three models, see which one is most accurate on held-back data, then check how many units you need to sell to break even.</p>
+</div></header>
+<main><div class="w lay">
+  <section class="panel">
+    <h2>Monthly sales (units)</h2>
+    <div class="f">
+      <label>One number per month, oldest first<textarea id="data"></textarea></label>
+      <label>Model</label>
+      <div class="seg" id="model"><button type="button" data-m="ma" aria-pressed="false">Moving average</button><button type="button" data-m="lin" aria-pressed="false">Linear trend</button><button type="button" data-m="sea" aria-pressed="true">Seasonal trend</button></div>
+      <h2 style="margin-top:10px">Break-even</h2>
+      <div class="f2">
+        <label>Fixed cost / month (₹)<input id="fc" type="number" value="300000" step="1000"></label>
+        <label>Price per unit (₹)<input id="pr" type="number" value="1200" step="10"></label>
+      </div>
+      <label>Variable cost per unit (₹)<input id="vc" type="number" value="780" step="10"></label>
+    </div>
+  </section>
+  <div class="stack">
+    <div class="kpis" id="kpis"></div>
+    <section class="panel"><h2>Sales and 6-month forecast</h2><canvas id="fcst"></canvas><div class="legend"><span><i style="background:#2f7a69"></i>Actual</span><span><i style="background:#f2795d"></i>Forecast</span><span><i style="background:#9aaba5"></i>Model fit</span></div></section>
+    <section class="panel"><h2>Model accuracy on the last 6 months</h2><div class="bars" id="acc"></div><p class="note" style="margin-top:8px">MAPE: average % error when each model forecasts the last 6 months it did not see. Lower is better.</p></section>
+    <section class="panel"><h2>Break-even chart</h2><canvas id="be"></canvas><div class="legend"><span><i style="background:#2f7a69"></i>Revenue</span><span><i style="background:#f2795d"></i>Total cost</span></div></section>
+  </div>
+</div></main>
+<footer><div class="w">Sample data: 30 months of demand with a festive-season peak. Built by Mohammed Waleed.</div></footer>
+<script src="demo.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const r = CH.rng(11), g = CH.gauss(r), S = [1,.92,.95,1,1.02,.96,.98,1.05,1.12,1.35,1.28,1.1];
+$('data').value = Array.from({length:30}, (_,i) => Math.round((620 + i*9) * S[i%12] + g()*25)).join(', ');
+let M = 'sea';
+const fit = {
+  ma(y, h){ const k = 3, f = y.map((_,i) => i >= k ? y.slice(i-k,i).reduce((a,b)=>a+b,0)/k : null); const last = y.slice(-k).reduce((a,b)=>a+b,0)/k; return {fit:f, fc:Array(h).fill(last)} },
+  lin(y, h){ const n = y.length, xm = (n-1)/2, ym = y.reduce((a,b)=>a+b,0)/n; let sxy = 0, sxx = 0; y.forEach((v,i) => { sxy += (i-xm)*(v-ym); sxx += (i-xm)**2 }); const b = sxy/sxx, a = ym - b*xm; return {fit:y.map((_,i) => a+b*i), fc:Array.from({length:h}, (_,j) => a+b*(n+j)), b} },
+  sea(y, h){ if(y.length < 24) return fit.lin(y, h); const n = y.length, base = fit.lin(y, 0); const idx = Array(12).fill(0), cnt = Array(12).fill(0); y.forEach((v,i) => { idx[i%12] += v/base.fit[i]; cnt[i%12]++ }); const si = idx.map((s,i) => s/cnt[i]); const ds = y.map((v,i) => v/si[i%12]), L = fit.lin(ds, h); return {fit:L.fit.map((v,i) => v*si[i%12]), fc:L.fc.map((v,j) => v*si[(n+j)%12])} }
+};
+const NAMES = {ma:'Moving average', lin:'Linear trend', sea:'Seasonal trend'};
+function mape(y, m){ const tr = y.slice(0, -6), te = y.slice(-6), f = fit[m](tr, 6).fc; return te.reduce((s,v,i) => s + Math.abs(v - f[i])/v, 0) / 6 * 100 }
+function render(){
+  const y = $('data').value.split(/[\s,;]+/).map(Number).filter(v => v > 0);
+  const fc = +$('fc').value, pr = +$('pr').value, vc = +$('vc').value, cm = pr - vc;
+  if(y.length < 8){ $('kpis').innerHTML = '<div class="kpi"><span>Need more data</span><b>8+ months</b></div>'; return }
+  const res = fit[M](y, 6), errs = Object.keys(fit).map(m => [m, mape(y, m)]).sort((a,b) => a[1]-b[1]);
+  const next = res.fc[0], bep = cm > 0 ? fc / cm : Infinity, profit = next*cm - fc;
+  $('kpis').innerHTML = [
+    ['Next month forecast', Math.round(next).toLocaleString('en-IN') + ' units', NAMES[M], 1],
+    ['6-month total', Math.round(res.fc.reduce((a,b)=>a+b,0)).toLocaleString('en-IN'), 'units forecast'],
+    ['Break-even', isFinite(bep) ? Math.ceil(bep).toLocaleString('en-IN') + ' units' : 'Never', cm > 0 ? `margin ${inr(cm)} per unit` : 'price is below cost'],
+    ['Next month profit', inr(profit), profit >= 0 ? 'above break-even' : 'below break-even']
+  ].map(([k,v,s,h]) => `<div class="kpi${h?' hi':''}"><span>${k}</span><b>${v}</b><small>${s}</small></div>`).join('');
+  const n = y.length, lab = Array.from({length:n+6}, (_,i) => 'M' + (i+1));
+  CH.line($('fcst'), [
+    {data: res.fit.concat(Array(6).fill(null)), color: '#9aaba5', width: 1.5, dash: [4,4]},
+    {data: y.concat(Array(6).fill(null)), color: '#2f7a69', width: 2.5},
+    {data: Array(n-1).fill(null).concat([y[n-1]], res.fc), color: '#f2795d', width: 2.5}
+  ], {labels: lab, ymin: 0});
+  const mx = Math.max(...errs.map(e => e[1]));
+  $('acc').innerHTML = errs.map(([m,e],i) => `<div class="bar"><span>${NAMES[m]}${i===0?' ✓':''}</span><div><i style="width:${(e/mx*100).toFixed(1)}%;background:${i===0?'#2f7a69':'#9aaba5'}"></i></div><b>${e.toFixed(1)}%</b></div>`).join('');
+  const top = Math.max(isFinite(bep) ? bep*2 : 0, next*1.3, 10), pts = 30;
+  CH.line($('be'), [
+    {data: Array.from({length:pts+1}, (_,i) => [top*i/pts, pr*top*i/pts]), color: '#2f7a69', width: 2.5},
+    {data: Array.from({length:pts+1}, (_,i) => [top*i/pts, fc + vc*top*i/pts]), color: '#f2795d', width: 2.5}
+  ], {xmin: 0, xmax: top, xfmt: v => CH.fmt(Math.round(v)), marks: isFinite(bep) ? [{x: bep, color: '#123f37', label: 'Break-even ' + Math.ceil(bep)}] : []});
+}
+$('model').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; M = b.dataset.m; [...$('model').children].forEach(x => x.setAttribute('aria-pressed', x===b)); render() });
+['data','fc','pr','vc'].forEach(id => $(id).addEventListener('input', render));
+CH.watch([$('fcst'), $('be')], render);
+render();
+}
+</script>
+<script type="module" src="hot.js"></script>
+</body>
+</html>

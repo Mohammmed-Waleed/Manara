@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Retail sales dashboard</title>
+<meta name="claude:search" content="A business analytics dashboard for a retail store. Filter a year of sales by region and product to see revenue, units, average order value, monthly trend, product and region breakdowns and the top orders. Upload your own CSV to analyse your own data. Built for BBA students.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<header><div class="w">
+  <a class="back" href="../index.html#work">← Mohammed Waleed · projects</a><br>
+  <span class="kind">BBA · business analytics · live demo</span>
+  <h1>Retail sales dashboard</h1>
+  <p>A year of sales for a small electronics retailer across three cities. Filter by city or product, or load your own CSV file to analyse your own data.</p>
+</div></header>
+<main><div class="w lay">
+  <section class="panel">
+    <h2>Filters</h2>
+    <div class="f">
+      <label>City<select id="reg"></select></label>
+      <label>Product<select id="prod"></select></label>
+      <label>Your own data (CSV)<input id="file" type="file" accept=".csv,text/csv"></label>
+      <p class="note">Columns: month, product, region, units, price. Month as YYYY-MM. Nothing leaves your browser.</p>
+      <button class="btn s" type="button" id="reset">Back to sample data</button>
+      <p class="note" id="src"></p>
+    </div>
+  </section>
+  <div class="stack">
+    <div class="kpis" id="kpis"></div>
+    <section class="panel"><h2 id="trendT">Monthly revenue</h2><canvas id="trend"></canvas></section>
+    <div class="lay" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))">
+      <section class="panel"><h2>Revenue by product</h2><div class="bars" id="byProd"></div></section>
+      <section class="panel"><h2>Revenue by city</h2><div class="bars" id="byReg"></div></section>
+    </div>
+    <section class="panel"><h2>Insights</h2><ul id="ins" style="margin:0;padding-left:1.1em;display:grid;gap:6px"></ul></section>
+  </div>
+</div></main>
+<footer><div class="w">Sample data is generated for this demo. Built by Mohammed Waleed.</div></footer>
+<script src="demo.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function sample(){
+  const r = CH.rng(42), rows = [];
+  const P = [['Smartphones',14500,40],['Laptops',52000,9],['Earbuds',1800,70],['Smartwatches',4200,22],['Chargers',650,95]];
+  const R = [['Bengaluru',1.3],['Mysuru',.8],['Hassan',.55]];
+  const season = [0.85,0.8,0.9,0.95,0.9,0.85,0.9,1.0,1.05,1.45,1.35,1.2];
+  for(let m = 0; m < 12; m++) for(const [p,price,base] of P) for(const [reg,k] of R){
+    const units = Math.round(base*k*season[m]*(1 + m*0.015)*(0.8 + r()*0.4));
+    rows.push({month:`2026-${String(m+1).padStart(2,'0')}`, product:p, region:reg, units, price: Math.round(price*(0.95 + r()*0.1))});
+  }
+  return rows;
+}
+let DATA = sample(), source = 'Sample data: 2026, 5 products, 3 cities.';
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function opts(){
+  const fill = (el, k, all) => { const v = [...new Set(DATA.map(d => d[k]))].sort(); el.innerHTML = `<option value="">${all}</option>` + v.map(x => `<option>${esc(x)}</option>`).join('') };
+  fill($('reg'), 'region', 'All cities'); fill($('prod'), 'product', 'All products'); $('src').textContent = source;
+}
+const sum = (a, f) => a.reduce((s, d) => s + f(d), 0);
+const group = (a, k) => { const m = new Map(); a.forEach(d => m.set(d[k], (m.get(d[k]) || 0) + d.units*d.price)); return [...m].sort((x,y) => y[1]-x[1]) };
+function render(){
+  const rg = $('reg').value, pr = $('prod').value;
+  const rows = DATA.filter(d => (!rg || d.region === rg) && (!pr || d.product === pr));
+  const rev = sum(rows, d => d.units*d.price), units = sum(rows, d => d.units);
+  const months = [...new Set(DATA.map(d => d.month))].sort();
+  const byM = months.map(m => sum(rows.filter(d => d.month === m), d => d.units*d.price));
+  const half = Math.floor(months.length/2), h1 = byM.slice(0,half).reduce((a,b)=>a+b,0), h2 = byM.slice(half).reduce((a,b)=>a+b,0);
+  const bp = group(rows, 'product'), br = group(rows, 'region');
+  const best = byM.indexOf(Math.max(...byM));
+  $('kpis').innerHTML = [
+    ['Revenue', '₹' + CH.fmt(rev), `${months.length} months`, 1],
+    ['Units sold', units.toLocaleString('en-IN'), 'all orders'],
+    ['Average price', inr(units ? rev/units : 0), 'per unit'],
+    ['Growth', (h1 ? ((h2/h1 - 1)*100).toFixed(1) : '0') + '%', 'second half vs first']
+  ].map(([k,v,s,h]) => `<div class="kpi${h?' hi':''}"><span>${k}</span><b>${v}</b><small>${s}</small></div>`).join('');
+  const lab = months.map(m => { const [y,mm] = m.split('-'); return MON[+mm-1] ? MON[+mm-1] + (months.length > 12 ? ' ' + y.slice(2) : '') : m });
+  const avg = byM.reduce((a,b)=>a+b,0)/(byM.length||1);
+  CH.line($('trend'), [{data: byM, color: '#2f7a69', width: 2.5, fill: true}, {data: byM.map(() => avg), color: '#f2795d', width: 1.5, dash: [5,5]}], {labels: lab});
+  $('trendT').textContent = `Monthly revenue${rg ? ' · ' + rg : ''}${pr ? ' · ' + pr : ''}`;
+  const barsHtml = g => { const mx = g[0]?.[1] || 1; return g.map(([k,v]) => `<div class="bar"><span>${esc(k)}</span><div><i style="width:${(v/mx*100).toFixed(1)}%"></i></div><b>${CH.fmt(v)}</b></div>`).join('') };
+  $('byProd').innerHTML = barsHtml(bp); $('byReg').innerHTML = barsHtml(br);
+  const ins = [];
+  if(bp[0]) ins.push(`<b>${esc(bp[0][0])}</b> bring in ${(bp[0][1]/rev*100).toFixed(0)}% of revenue.`);
+  if(br[0] && br.length > 1) ins.push(`<b>${esc(br[0][0])}</b> is the strongest city, ${(br[0][1]/br[br.length-1][1]).toFixed(1)}× the weakest (${esc(br[br.length-1][0])}).`);
+  ins.push(`Best month is <b>${lab[best]}</b> at ${inr(byM[best])}, ${((byM[best]/avg - 1)*100).toFixed(0)}% above the monthly average (dashed line).`);
+  const cheap = bp.length > 1 ? bp[bp.length-1] : null; if(cheap) ins.push(`<b>${esc(cheap[0])}</b> sell well by units but add the least revenue: bundle them with bigger purchases.`);
+  $('ins').innerHTML = ins.map(x => `<li>${x}</li>`).join('');
+}
+function parseCSV(txt){
+  const lines = txt.trim().split(/\r?\n/), head = lines.shift().split(',').map(h => h.trim().toLowerCase());
+  const ix = k => head.indexOf(k); if(['month','product','region','units','price'].some(k => ix(k) < 0)) throw new Error('Missing columns');
+  return lines.map(l => l.split(',')).filter(c => c.length >= head.length).map(c => ({month:c[ix('month')].trim(), product:c[ix('product')].trim(), region:c[ix('region')].trim(), units:+c[ix('units')]||0, price:+c[ix('price')]||0}));
+}
+$('file').addEventListener('change', async e => { const f = e.target.files[0]; if(!f) return; try{ DATA = parseCSV(await f.text()); source = `Your file: ${f.name}, ${DATA.length} rows.` }catch(err){ source = 'Could not read that file. Check the five column names.'; } opts(); render() });
+$('reset').addEventListener('click', () => { DATA = sample(); source = 'Sample data: 2026, 5 products, 3 cities.'; $('file').value = ''; opts(); render() });
+['reg','prod'].forEach(id => $(id).addEventListener('change', render));
+CH.watch([$('trend')], render);
+opts(); render();
+}
+</script>
+<script type="module" src="hot.js"></script>
+</body>
+</html>

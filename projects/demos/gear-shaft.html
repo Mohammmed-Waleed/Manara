@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gear drive and shaft designer</title>
+<meta name="claude:search" content="A mechanical engineering calculator for a spur gear drive. Enter motor power, speed, tooth counts and module to get gear ratio, torques, pitch diameters, centre distance, tooth force and the minimum shaft diameter, with an animated drawing of the meshing gears. Clean green engineering tool style.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="demo.css">
+<style>#gears{height:300px}</style>
+</head>
+<body>
+<header><div class="w">
+  <a class="back" href="../index.html#work">← Mohammed Waleed · projects</a><br>
+  <span class="kind">Mechanical · live demo</span>
+  <h1>Gear drive and shaft designer</h1>
+  <p>Size a spur gear pair and its shafts from the motor rating. Change any input and every result, and the drawing, updates at once.</p>
+</div></header>
+<main><div class="w lay">
+  <section class="panel">
+    <h2>Inputs</h2>
+    <div class="f">
+      <div class="f2">
+        <label>Motor power (kW)<input id="P" type="number" value="7.5" min="0.1" step="0.1"></label>
+        <label>Motor speed (rpm)<input id="N" type="number" value="1440" min="10" step="10"></label>
+      </div>
+      <div class="f2">
+        <label>Pinion teeth<input id="z1" type="number" value="20" min="12" max="80" step="1"></label>
+        <label>Gear teeth<input id="z2" type="number" value="60" min="12" max="200" step="1"></label>
+      </div>
+      <div class="f2">
+        <label>Module (mm)<select id="m"><option>2</option><option>2.5</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select></label>
+        <label>Face width (× module)<input id="b" type="number" value="10" min="6" max="14" step="1"></label>
+      </div>
+      <div class="f2">
+        <label>Allowable shear (MPa)<input id="tau" type="number" value="40" min="10" step="1"></label>
+        <label>Service factor<input id="ks" type="number" value="1.25" min="1" step="0.05"></label>
+      </div>
+      <p class="note">Allowable shear of 40 MPa suits a plain carbon steel shaft (C40) with a keyway. Service factor covers shock from the driven machine.</p>
+    </div>
+  </section>
+  <div class="stack">
+    <div class="kpis" id="kpis"></div>
+    <section class="panel"><h2>Gear pair</h2><canvas id="gears" aria-label="Drawing of the meshing gears"></canvas><p class="note" id="mesh"></p></section>
+    <section class="panel"><h2>Design summary</h2><div class="scroll"><table><tbody id="tbl"></tbody></table></div></section>
+  </div>
+</div></main>
+<footer><div class="w">Formulas: T = 9550·P/n, d = m·z, Ft = 2T/d, shaft d = ∛(16·T·Ks / π·τ). Built by Mohammed Waleed.</div></footer>
+<script src="demo.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const STD = [12,14,16,18,20,22,25,28,30,32,35,40,45,50,55,60,65,70,75,80,90,100,110,120,140,160];
+let st = {};
+function calc(){
+  const P = +$('P').value, N = +$('N').value, z1 = Math.round(+$('z1').value), z2 = Math.round(+$('z2').value), m = +$('m').value, bm = +$('b').value, tau = +$('tau').value, ks = +$('ks').value;
+  const i = z2 / z1, N2 = N / i;
+  const T1 = 9550 * P / N, T2 = T1 * i * 0.98;
+  const d1 = m * z1, d2 = m * z2, a = (d1 + d2) / 2, b = bm * m;
+  const v = Math.PI * d1 * N / 60000;
+  const Ft = 2 * T1 * 1000 / d1, Fr = Ft * Math.tan(20 * Math.PI / 180);
+  const sd = T => Math.cbrt(16 * T * 1000 * ks / (Math.PI * tau));
+  const s1 = sd(T1), s2 = sd(T2), r1 = STD.find(x => x >= s1) ?? Math.ceil(s1), r2 = STD.find(x => x >= s2) ?? Math.ceil(s2);
+  const minZ = z1 < 17;
+  st = {z1, z2, m, i, N};
+  $('kpis').innerHTML = [
+    ['Gear ratio', i.toFixed(2) + ' : 1', `${z1} → ${z2} teeth`, 1],
+    ['Output speed', N2.toFixed(0) + ' rpm', `from ${N} rpm`],
+    ['Output torque', T2.toFixed(0) + ' N·m', `input ${T1.toFixed(1)} N·m`],
+    ['Centre distance', a.toFixed(1) + ' mm', `module ${m} mm`]
+  ].map(([k,v,s,h]) => `<div class="kpi${h?' hi':''}"><span>${k}</span><b>${v}</b><small>${s}</small></div>`).join('');
+  const rows = [
+    ['Pinion pitch diameter', d1.toFixed(1) + ' mm'], ['Gear pitch diameter', d2.toFixed(1) + ' mm'],
+    ['Pinion outside diameter', (d1 + 2*m).toFixed(1) + ' mm'], ['Gear outside diameter', (d2 + 2*m).toFixed(1) + ' mm'],
+    ['Face width', b.toFixed(0) + ' mm'], ['Pitch line velocity', v.toFixed(2) + ' m/s'],
+    ['Tangential tooth force', (Ft/1000).toFixed(2) + ' kN'], ['Radial tooth force (20° PA)', (Fr/1000).toFixed(2) + ' kN'],
+    ['Input shaft, minimum', s1.toFixed(1) + ' mm → use ' + r1 + ' mm'], ['Output shaft, minimum', s2.toFixed(1) + ' mm → use ' + r2 + ' mm'],
+    ['Efficiency assumed', '98% per mesh']
+  ];
+  $('tbl').innerHTML = rows.map(([k,v]) => `<tr><td>${k}</td><td class="n"><b>${v}</b></td></tr>`).join('');
+  $('mesh').textContent = minZ ? `Warning: ${z1} teeth is below 17, so a 20° full-depth pinion will undercut. Use 17 or more teeth, or profile shift.` : (v > 20 ? 'Pitch line velocity is above 20 m/s: use helical gears or precision-cut teeth for quiet running.' : 'Pinion has enough teeth to avoid undercut at 20° pressure angle.');
+  $('mesh').style.color = minZ ? 'var(--coral)' : '';
+}
+function gearPath(c, x, y, r, z, m, ang){
+  const ro = r + m, rr = r - 1.25*m, step = 2*Math.PI/z;
+  c.beginPath();
+  for(let k = 0; k < z; k++){
+    const a = ang + k*step;
+    const pts = [[rr, a - step*.5], [rr, a - step*.28], [ro, a - step*.14], [ro, a + step*.14], [rr, a + step*.28]];
+    pts.forEach(([R,t],j) => (k===0&&j===0) ? c.moveTo(x+R*Math.cos(t), y+R*Math.sin(t)) : c.lineTo(x+R*Math.cos(t), y+R*Math.sin(t)));
+  }
+  c.closePath();
+}
+const cv = $('gears'); let t0 = performance.now(), ang = 0;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function draw(now){
+  const r = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if(cv.width !== w*r){ cv.width = w*r; cv.height = h*r }
+  const c = cv.getContext('2d'); c.setTransform(r,0,0,r,0,0); c.clearRect(0,0,w,h);
+  const {z1, z2, m} = st; if(!z1) return;
+  const d1 = m*z1, d2 = m*z2, sc = Math.min((w - 30) / (d1 + d2 + 4*m), (h - 30) / (d2 + 2*m));
+  const R1 = d1/2*sc, R2 = d2/2*sc, mm = m*sc, cy = h/2, x1 = (w - (2*R1 + 2*R2)) / 2 + R1, x2 = x1 + R1 + R2;
+  if(!reduce) ang += (now - t0) / 1000 * 0.6; t0 = now;
+  c.fillStyle = '#2f7a69'; gearPath(c, x1, cy, R1, z1, mm, ang); c.fill();
+  c.fillStyle = '#9fd3c3'; gearPath(c, x2, cy, R2, z2, mm, -ang * z1 / z2 + Math.PI / z2 * ((z2 + 1) % 2)); c.fill();
+  [[x1,R1],[x2,R2]].forEach(([x,R]) => { c.fillStyle = '#123f37'; c.beginPath(); c.arc(x, cy, Math.max(4, R*.22), 0, 7); c.fill(); c.strokeStyle = 'rgba(242,121,93,.8)'; c.setLineDash([5,5]); c.beginPath(); c.arc(x, cy, R, 0, 7); c.stroke(); c.setLineDash([]) });
+  c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--muted'); c.font = '12px Inter, sans-serif'; c.textAlign = 'center';
+  c.fillText(`Pinion ${z1}T`, x1, cy + R1 + mm + 16 > h - 4 ? h - 6 : cy + R1 + mm + 16); c.fillText(`Gear ${z2}T`, x2, Math.min(h - 6, cy + R2 + mm + 16));
+  requestAnimationFrame(draw);
+}
+document.querySelectorAll('input,select').forEach(e => e.addEventListener('input', calc));
+calc(); requestAnimationFrame(draw);
+}
+</script>
+<script type="module" src="hot.js"></script>
+</body>
+</html>
