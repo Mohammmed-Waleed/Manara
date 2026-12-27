@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Building material and cost estimator</title>
+<meta name="claude:search" content="A civil engineering estimator for a small building. Enter slabs, beams, columns and footings with their sizes, pick a concrete grade, and add brick walls, to get cement bags, sand, aggregate, steel, bricks and the total cost. Rates are editable. Built for civil engineering students.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="demo.css">
+<style>.row{grid-template-columns:1.4fr repeat(4,minmax(0,1fr)) 40px}.row.wall{grid-template-columns:1.4fr repeat(3,minmax(0,1fr)) 40px}@media(max-width:560px){.row,.row.wall{grid-template-columns:repeat(2,minmax(0,1fr))}.row .x{grid-column:span 2}}</style>
+</head>
+<body>
+<header><div class="w">
+  <a class="back" href="../index.html#work">← Mohammed Waleed · projects</a><br>
+  <span class="kind">Civil · quantity estimation · live demo</span>
+  <h1>Building material and cost estimator</h1>
+  <p>List the concrete members and brick walls of a building. The estimator works out cement, sand, aggregate, steel and bricks, and the cost at your local rates.</p>
+</div></header>
+<main><div class="w lay">
+  <section class="panel">
+    <h2>Mix and rates</h2>
+    <div class="f">
+      <label>Concrete grade<select id="grade"><option value="1,3,6">M10 (1:3:6)</option><option value="1,2,4">M15 (1:2:4)</option><option value="1,1.5,3" selected>M20 (1:1.5:3)</option><option value="1,1,2">M25 (1:1:2)</option></select></label>
+      <div class="f2">
+        <label>Cement (₹/bag)<input id="rc" type="number" value="400"></label>
+        <label>Sand (₹/m³)<input id="rs" type="number" value="1800"></label>
+      </div>
+      <div class="f2">
+        <label>Aggregate (₹/m³)<input id="ra" type="number" value="1500"></label>
+        <label>Steel (₹/kg)<input id="rst" type="number" value="68"></label>
+      </div>
+      <div class="f2">
+        <label>Brick (₹ each)<input id="rb" type="number" value="9"></label>
+        <label>Wastage (%)<input id="wst" type="number" value="5"></label>
+      </div>
+      <p class="note">Sample rates. Change them to your local market rates.</p>
+    </div>
+  </section>
+  <div class="stack">
+    <div class="kpis" id="kpis"></div>
+    <section class="panel"><h2>Concrete members (sizes in metres)</h2><div class="rows" id="mem"></div><button class="btn s" type="button" id="addM" style="margin-top:10px">+ Add member</button></section>
+    <section class="panel"><h2>Brick walls (230 mm thick)</h2><div class="rows" id="walls"></div><button class="btn s" type="button" id="addW" style="margin-top:10px">+ Add wall</button></section>
+    <section class="panel"><h2>Bill of quantities</h2><div class="scroll"><table><thead><tr><th>Material</th><th class="n">Quantity</th><th class="n">Rate</th><th class="n">Cost</th></tr></thead><tbody id="boq"></tbody><tfoot><tr><td colspan="3">Total</td><td class="n" id="tot"></td></tr></tfoot></table></div></section>
+    <section class="panel"><h2>Where the money goes</h2><div class="bars" id="split"></div></section>
+  </div>
+</div></main>
+<footer><div class="w">Dry volume = wet × 1.54. One bag of cement = 0.0347 m³. Steel = volume × % × 7850 kg/m³. About 500 bricks per m³ of 230 mm wall, mortar 1:6. Built by Mohammed Waleed.</div></footer>
+<script src="demo.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const STEEL = {Slab:1, Beam:2, Column:2.5, Footing:0.8};
+let mem = [['Slab',10,8,0.125,1],['Beam',10,0.23,0.45,4],['Column',0.23,0.45,3.2,9],['Footing',1.5,1.5,0.45,9]];
+let walls = [['Outer walls',36,3.1],['Inner walls',18,3.1]];
+function rowsHtml(){
+  $('mem').innerHTML = mem.map((m,i) => `<div class="row" data-i="${i}"><label>Type<select data-k="0">${Object.keys(STEEL).map(t => `<option${t===m[0]?' selected':''}>${t}</option>`).join('')}</select></label><label>Length<input data-k="1" type="number" step="0.01" value="${m[1]}"></label><label>Width<input data-k="2" type="number" step="0.01" value="${m[2]}"></label><label>Depth<input data-k="3" type="number" step="0.01" value="${m[3]}"></label><label>Count<input data-k="4" type="number" step="1" value="${m[4]}"></label><button class="x" type="button" aria-label="Remove">✕</button></div>`).join('');
+  $('walls').innerHTML = walls.map((w,i) => `<div class="row wall" data-i="${i}"><label>Name<input data-k="0" value="${esc(w[0])}"></label><label>Length (m)<input data-k="1" type="number" step="0.1" value="${w[1]}"></label><label>Height (m)<input data-k="2" type="number" step="0.1" value="${w[2]}"></label><label>Volume<input disabled value="${(w[1]*w[2]*0.23).toFixed(2)} m³"></label><button class="x" type="button" aria-label="Remove">✕</button></div>`).join('');
+}
+function calc(){
+  const [c, s, a] = $('grade').value.split(',').map(Number), sumR = c + s + a, w = 1 + +$('wst').value/100;
+  let wet = 0, steel = 0; mem.forEach(([t,l,b,d,n]) => { const v = l*b*d*n; wet += v; steel += v*(STEEL[t]/100)*7850 });
+  const dry = wet*1.54, cem = dry*c/sumR/0.0347*w, sand = dry*s/sumR*w, agg = dry*a/sumR*w;
+  const wv = walls.reduce((t,[,l,h]) => t + l*h*0.23, 0), bricks = Math.ceil(wv*500*w), mDry = wv*0.25*1.33, mc = mDry/7/0.0347*w, ms = mDry*6/7*w;
+  steel *= w;
+  const R = {c:+$('rc').value, s:+$('rs').value, a:+$('ra').value, st:+$('rst').value, b:+$('rb').value};
+  const items = [
+    ['Cement (concrete)', Math.ceil(cem), 'bags', R.c], ['Cement (mortar)', Math.ceil(mc), 'bags', R.c],
+    ['Sand', +(sand + ms).toFixed(2), 'm³', R.s], ['Coarse aggregate', +agg.toFixed(2), 'm³', R.a],
+    ['Steel', Math.round(steel), 'kg', R.st], ['Bricks', bricks, 'nos', R.b]];
+  const total = items.reduce((t,[,q,,r]) => t + q*r, 0);
+  $('boq').innerHTML = items.map(([k,q,u,r]) => `<tr><td>${k}</td><td class="n">${q.toLocaleString('en-IN')} ${u}</td><td class="n">${inr(r)}</td><td class="n">${inr(q*r)}</td></tr>`).join('');
+  $('tot').textContent = inr(total);
+  $('kpis').innerHTML = [['Material cost', inr(total), 'with ' + $('wst').value + '% wastage', 1], ['Concrete', wet.toFixed(2) + ' m³', 'wet volume'], ['Cement', Math.ceil(cem + mc) + ' bags', 'concrete + mortar'], ['Steel', (steel/1000).toFixed(2) + ' t', Math.round(steel/Math.max(wet,1e-9)) + ' kg per m³']]
+    .map(([k,v,sub,h]) => `<div class="kpi${h?' hi':''}"><span>${k}</span><b>${v}</b><small>${sub}</small></div>`).join('');
+  const parts = [['Cement', (Math.ceil(cem)+Math.ceil(mc))*R.c], ['Steel', Math.round(steel)*R.st], ['Bricks', bricks*R.b], ['Sand', (sand+ms)*R.s], ['Aggregate', agg*R.a]].sort((x,y) => y[1]-x[1]);
+  $('split').innerHTML = parts.map(([k,v]) => `<div class="bar"><span>${k}</span><div><i style="width:${(v/parts[0][1]*100).toFixed(1)}%"></i></div><b>${(v/total*100).toFixed(0)}%</b></div>`).join('');
+}
+function bind(box, arr, add, blank){
+  box.addEventListener('input', e => { const row = e.target.closest('.row'), k = e.target.dataset.k; if(!row || k === undefined) return; arr[+row.dataset.i][+k] = k === '0' ? e.target.value : +e.target.value; if(box === $('walls')){ const v = row.querySelector('[disabled]'); const wv = arr[+row.dataset.i]; v.value = (wv[1]*wv[2]*0.23).toFixed(2) + ' m³' } calc() });
+  box.addEventListener('click', e => { if(!e.target.closest('.x')) return; arr.splice(+e.target.closest('.row').dataset.i, 1); rowsHtml(); calc() });
+  $(add).addEventListener('click', () => { arr.push(blank.slice()); rowsHtml(); calc() });
+}
+bind($('mem'), mem, 'addM', ['Beam',4,0.23,0.45,1]); bind($('walls'), walls, 'addW', ['New wall',4,3]);
+document.querySelectorAll('.panel:first-child input, .panel:first-child select').forEach(e => e.addEventListener('input', calc));
+rowsHtml(); calc();
+}
+</script>
+<script type="module" src="hot.js"></script>
+</body>
+</html>
