@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home energy and solar planner</title>
+<meta name="claude:search" content="An electrical engineering tool for homes. List appliances with wattage, quantity and daily hours to get monthly units, the electricity bill on an editable slab tariff, which appliances cost the most, savings from efficient replacements, and the rooftop solar size and battery needed. Built for EEE students.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="demo.css">
+<style>@media(max-width:560px){.row{grid-template-columns:repeat(3,minmax(0,1fr))}.row label:first-child{grid-column:span 3}.row .x{grid-column:span 3}}</style>
+</head>
+<body>
+<header><div class="w">
+  <a class="back" href="../index.html#work">← Mohammed Waleed · projects</a><br>
+  <span class="kind">EEE · load analysis · live demo</span>
+  <h1>Home energy and solar planner</h1>
+  <p>Add the appliances in a home to see monthly units, the bill on a slab tariff, where the money goes, what efficient swaps would save, and the solar system that would cover it.</p>
+</div></header>
+<main><div class="w lay">
+  <section class="panel">
+    <h2>Tariff (₹ per unit)</h2>
+    <div class="f">
+      <div class="f2">
+        <label>0–100 units<input id="t1" type="number" value="4.75" step="0.05"></label>
+        <label>101–200 units<input id="t2" type="number" value="6.5" step="0.05"></label>
+      </div>
+      <div class="f2">
+        <label>Above 200 units<input id="t3" type="number" value="8.2" step="0.05"></label>
+        <label>Fixed charge (₹)<input id="fx" type="number" value="120" step="5"></label>
+      </div>
+      <p class="note">Sample slab tariff. Enter your own electricity board's rates.</p>
+      <h2 style="margin-top:8px">Solar</h2>
+      <div class="f2">
+        <label>Peak sun hours<input id="psh" type="number" value="5" step="0.1"></label>
+        <label>Cost per kW (₹)<input id="ckw" type="number" value="55000" step="1000"></label>
+      </div>
+      <label>Battery backup (hours of evening load)<input id="bh" type="number" value="4" step="1" min="0"></label>
+    </div>
+  </section>
+  <div class="stack">
+    <div class="kpis" id="kpis"></div>
+    <section class="panel"><h2>Appliances</h2><div class="rows" id="apps"></div><button class="btn s" type="button" id="add" style="margin-top:10px">+ Add appliance</button></section>
+    <section class="panel"><h2>Monthly units by appliance</h2><canvas id="ch"></canvas></section>
+    <section class="panel"><h2>Efficient swaps</h2><div class="scroll"><table><thead><tr><th>Swap</th><th class="n">Units saved / month</th><th class="n">₹ saved / year</th></tr></thead><tbody id="sw"></tbody></table></div></section>
+    <section class="panel"><h2>Rooftop solar</h2><div class="kpis" id="sol"></div></section>
+  </div>
+</div></main>
+<footer><div class="w">Units = watts × quantity × hours × 30 / 1000. Solar size = daily units / (peak sun hours × 0.8 system efficiency). Built by Mohammed Waleed.</div></footer>
+<script src="demo.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let A = [['Ceiling fan',75,4,10],['Tube light',40,5,6],['Refrigerator',180,1,12],['Television',110,1,5],['Air conditioner (1.5 t)',1600,1,4],['Water heater',2000,1,1],['Washing machine',500,1,0.7],['Laptop',65,2,6]];
+const SWAPS = [[/fan/i,'BLDC fan (28 W)',28],[/tube|light|bulb/i,'LED tube (18 W)',18],[/air con|ac\b/i,'5-star inverter AC (1050 W)',1050],[/refrig|fridge/i,'5-star refrigerator (110 W)',110],[/heater|geyser/i,'Solar water heater (0 W)',0]];
+function rows(){ $('apps').innerHTML = A.map((a,i) => `<div class="row" data-i="${i}"><label>Appliance<input data-k="0" value="${esc(a[0])}"></label><label>Watts<input data-k="1" type="number" value="${a[1]}"></label><label>Qty<input data-k="2" type="number" value="${a[2]}"></label><label>Hours/day<input data-k="3" type="number" step="0.1" value="${a[3]}"></label><button class="x" type="button" aria-label="Remove">✕</button></div>`).join('') }
+const bill = u => { const t = [+$('t1').value, +$('t2').value, +$('t3').value]; return +$('fx').value + Math.min(u,100)*t[0] + Math.max(0, Math.min(u,200)-100)*t[1] + Math.max(0, u-200)*t[2] };
+function calc(){
+  const units = A.map(([n,w,q,h]) => [n, w*q*h*30/1000]), U = units.reduce((s,[,u]) => s+u, 0), B = bill(U);
+  const peak = A.reduce((s,[,w,q]) => s + w*q, 0);
+  $('kpis').innerHTML = [['Monthly bill', inr(B), 'estimated', 1], ['Units / month', Math.round(U) + ' kWh', (U/30).toFixed(1) + ' kWh a day'], ['Connected load', (peak/1000).toFixed(2) + ' kW', 'if all run together'], ['Average rate', '₹' + (B/Math.max(U,1)).toFixed(2), 'per unit, all-in']]
+    .map(([k,v,s,h]) => `<div class="kpi${h?' hi':''}"><span>${k}</span><b>${v}</b><small>${s}</small></div>`).join('');
+  const srt = units.slice().sort((a,b) => b[1]-a[1]);
+  CH.bars($('ch'), srt.map(([n]) => n.split(' ')[0]), [{data: srt.map(([,u]) => +u.toFixed(1)), color: i => i === 0 ? '#f2795d' : '#2f7a69'}]);
+  const sw = []; A.forEach(([n,w,q,h]) => { const m = SWAPS.find(([re]) => re.test(n)); if(m && m[2] < w){ const du = (w - m[2])*q*h*30/1000; sw.push([`${n} → ${m[1]}`, du]) } });
+  sw.sort((a,b) => b[1]-a[1]);
+  $('sw').innerHTML = sw.length ? sw.map(([t,du]) => `<tr><td>${esc(t)}</td><td class="n">${du.toFixed(1)}</td><td class="n">${inr((B - bill(U - du))*12)}</td></tr>`).join('') + `<tr><td><b>All swaps</b></td><td class="n"><b>${sw.reduce((s,x)=>s+x[1],0).toFixed(1)}</b></td><td class="n"><b>${inr((B - bill(U - sw.reduce((s,x)=>s+x[1],0)))*12)}</b></td></tr>` : '<tr><td colspan="3">No efficient swaps found for these appliances.</td></tr>';
+  const kw = U/30 / (+$('psh').value * 0.8), cost = kw * +$('ckw').value, save = B*12, eve = A.filter(([n]) => /fan|light|tele|tv|laptop|refrig/i.test(n)).reduce((s,[,w,q]) => s + w*q, 0), bat = eve * +$('bh').value / 1000 / 0.8;
+  $('sol').innerHTML = [['System size', kw.toFixed(1) + ' kW', Math.ceil(kw*1000/540) + ' panels of 540 W'], ['Approx. cost', inr(cost), 'before subsidy'], ['Payback', (cost/Math.max(save,1)).toFixed(1) + ' years', 'if it covers the full bill'], ['Battery', bat.toFixed(1) + ' kWh', `${$('bh').value} h of fans, lights and fridge`]]
+    .map(([k,v,s]) => `<div class="kpi"><span>${k}</span><b>${v}</b><small>${s}</small></div>`).join('');
+}
+$('apps').addEventListener('input', e => { const r = e.target.closest('.row'), k = e.target.dataset.k; if(!r || k === undefined) return; A[+r.dataset.i][+k] = k === '0' ? e.target.value : +e.target.value; calc() });
+$('apps').addEventListener('click', e => { if(!e.target.closest('.x')) return; A.splice(+e.target.closest('.row').dataset.i, 1); rows(); calc() });
+$('add').addEventListener('click', () => { A.push(['New appliance',100,1,2]); rows(); calc() });
+document.querySelectorAll('.panel:first-child input').forEach(e => e.addEventListener('input', calc));
+CH.watch([$('ch')], calc);
+rows(); calc();
+}
+</script>
+<script type="module" src="hot.js"></script>
+</body>
+</html>
