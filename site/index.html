@@ -67,6 +67,7 @@ section{padding:clamp(56px,9vw,104px) 0}
 .avail i{width:8px;height:8px;border-radius:50%;background:var(--lime);box-shadow:0 0 0 0 var(--lime);animation:ping 2s infinite}
 @keyframes ping{70%{box-shadow:0 0 0 8px transparent}}
 .hero .ctas{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.price{margin-top:18px;color:#cfe2dc;font-size:.95rem}.price b{color:var(--lime);font-family:"Space Grotesk";font-size:1.15rem}
 .hero .ctas .btn:not(.pop){background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
 .who{position:relative;height:min(56vh,420px);margin-top:22px}
 .gears{position:absolute;inset:0;width:100%;height:100%}
@@ -245,6 +246,7 @@ body.locked{overflow:hidden}
         <a class="btn pop" href="#branches">Find a project for my branch</a>
         <a class="btn" href="#work">See our work</a>
       </div>
+      <p class="price">Projects from <b>₹3,500</b>, priced by complexity</p>
     </div>
     <div class="who">
       <svg class="gears" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
@@ -325,7 +327,7 @@ body.locked{overflow:hidden}
 <section class="contact" id="s-contact">
   <div class="wrap">
     <h2>Let's build your project</h2>
-    <p class="lead">Tell us your branch, your idea and your deadline. We reply within a day with a plan and a price.</p>
+    <p class="lead">Tell us your branch, your idea and your deadline. We reply within a day with a plan and a price. Projects start at ₹3,500.</p>
     <div class="cgrid">
       <form id="req" novalidate>
         <div class="row2">
@@ -500,7 +502,7 @@ const B = [
 
 const STEPS = [
   ['Share your idea','Send your branch, topic or guide\'s requirements, and your deadline.'],
-  ['Get a plan and a price','We suggest the best approach and tools, and quote a student-friendly price upfront.'],
+  ['Get a plan and a price','We suggest the best approach and tools, and quote a clear price upfront. Projects start at ₹3,500.'],
   ['We build it','You get updates and a demo along the way, and changes are welcome.'],
   ['Handover and viva prep','Code, setup on your laptop, documents, and a walkthrough of how it all works.']
 ];
@@ -525,7 +527,7 @@ const FAQ = [
   ['Will I understand the project?','Yes. We explain how it works in simple words, walk you through the code, and help you prepare for the questions examiners usually ask.'],
   ['Do you give the report and PPT too?','We give you project documentation and help with your slides, so you have what you need for your submission and presentation.'],
   ['How long does a project take?','Most mini projects take about a week and final-year projects two to four weeks, depending on what it needs. Tell us your deadline and we\'ll say honestly if it fits.'],
-  ['How much does it cost?','It depends on the project. You get a clear, student-friendly price before any work starts, with no hidden charges.'],
+  ['How much does it cost?','Projects start at ₹3,500. The final price depends on how complex your project is, and you get it upfront before any work starts, with no hidden charges.'],
   ['Can you make changes after my guide reviews it?','Yes. Changes your guide asks for are part of the job.'],
   ['Can my friends and I do a group project?','Yes. Group projects are welcome, and we can explain the parts each member will present.']
 ];
